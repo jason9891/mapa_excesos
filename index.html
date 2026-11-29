@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Punto de exceso de velocidad</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html, body, #mapa { height: 100%; margin: 0; font-family: Arial, sans-serif; }
+  .caja { background: #fff; color: #222; padding: 8px 10px; border-radius: 6px;
+          box-shadow: 0 1px 5px rgba(0,0,0,.4); font-size: 13px; line-height: 1.6; }
+  .color { display: inline-block; width: 12px; height: 12px; margin-right: 6px; }
+</style>
+</head>
+<body>
+<div id="mapa"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ===== EDITA AQUÍ TUS GEOCERCAS (las de abajo son DE EJEMPLO) =====
+// puntos: [latitud, longitud] de cada esquina, en orden.
+// Si dos zonas se superponen, pon primero la más específica.
+const GEOCERCAS = [
+  { nombre: "Zona escolar (ejemplo)", limite: 30, color: "#d32f2f",
+    puntos: [[-12.0450,-77.0320],[-12.0450,-77.0290],[-12.0475,-77.0290],[-12.0475,-77.0320]] },
+  { nombre: "Zona urbana (ejemplo)", limite: 50, color: "#f9a825",
+    puntos: [[-12.0400,-77.0380],[-12.0400,-77.0250],[-12.0520,-77.0250],[-12.0520,-77.0380]] }
+];
+// =================================================================
+
+const q = new URLSearchParams(location.search);
+const num = k => {
+  const t = (q.get(k) || "").trim().replace(",", ".");
+  return t === "" ? NaN : Number(t);
+};
+const lat = num("lat"), lon = num("lon"), vel = num("v");
+const valido = Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+
+const mapa = L.map("mapa").setView(valido ? [lat, lon] : [-12.0464, -77.0428], valido ? 17 : 12);
+// Mapas que no piden API key. Se cambia de uno a otro con el botón de capas.
+const esri = nombre => L.tileLayer(
+  "https://server.arcgisonline.com/ArcGIS/rest/services/" + nombre + "/MapServer/tile/{z}/{y}/{x}",
+  { maxZoom: 19, attribution: "Mapa &copy; Esri y colaboradores" });
+const calles = esri("World_Street_Map").addTo(mapa);
+L.control.layers({
+  "Calles": calles,
+  "Satélite": esri("World_Imagery"),
+  "OpenStreetMap": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "&copy; colaboradores de OpenStreetMap" })
+}).addTo(mapa);
+
+GEOCERCAS.forEach(g => {
+  L.polygon(g.puntos, { color: g.color, fillOpacity: 0.15 })
+    .addTo(mapa).bindTooltip(g.nombre + ": " + g.limite + " km/h", { sticky: true });
+});
+
+// ¿El punto cae dentro del polígono?
+function dentro(la, lo, p) {
+  let d = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [ai, oi] = p[i], [aj, oj] = p[j];
+    if ((ai > la) !== (aj > la) && lo < (oj - oi) * (la - ai) / (aj - ai) + oi) d = !d;
+  }
+  return d;
+}
+
+const leyenda = L.control({ position: "bottomright" });
+leyenda.onAdd = () => {
+  const div = L.DomUtil.create("div", "caja");
+  div.innerHTML = "<b>Límites</b><br>" + GEOCERCAS.map(g =>
+    '<span class="color" style="background:' + g.color + '"></span>' +
+    g.nombre + ": " + g.limite + " km/h").join("<br>");
+  return div;
+};
+leyenda.addTo(mapa);
+
+if (valido) {
+  const zona = GEOCERCAS.find(g => dentro(lat, lon, g.puntos));
+  const lineas = ["Fin del exceso de velocidad"];
+  if (q.get("f")) lineas.push("Fecha y hora: " + q.get("f"));
+  if (Number.isFinite(vel)) lineas.push("Velocidad registrada: " + vel + " km/h");
+  if (zona) lineas.push("Zona: " + zona.nombre, "Límite: " + zona.limite + " km/h");
+  lineas.push("Coordenadas: " + lat + ", " + lon);
+
+  const info = document.createElement("div");
+  lineas.forEach(t => {
+    const fila = document.createElement("div");
+    fila.textContent = t;   // texto plano: nada del link se ejecuta
+    info.appendChild(fila);
+  });
+  L.marker([lat, lon]).addTo(mapa).bindPopup(info).openPopup();
+} else {
+  L.popup().setLatLng(mapa.getCenter())
+    .setContent("Link sin coordenadas válidas. Usa ?lat=-12.0464&lon=-77.0301")
+    .openOn(mapa);
+}
+</script>
+</body>
+</html>
