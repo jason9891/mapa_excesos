@@ -40,12 +40,11 @@ const mapa = L.map("mapa").setView(valido ? [lat, lon] : [-12.0464, -77.0428], v
 const esri = nombre => L.tileLayer(
   "https://server.arcgisonline.com/ArcGIS/rest/services/" + nombre + "/MapServer/tile/{z}/{y}/{x}",
   { maxZoom: 19, attribution: "Mapa &copy; Esri y colaboradores" });
-const calles = esri("World_Street_Map").addTo(mapa);
+const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: "&copy; colaboradores de OpenStreetMap" }).addTo(mapa);
 L.control.layers({
-  "Calles": calles,
-  "Satélite": esri("World_Imagery"),
-  "OpenStreetMap": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19, attribution: "&copy; colaboradores de OpenStreetMap" })
+  "OpenStreetMap": osm,
+  "Satélite": esri("World_Imagery")
 }).addTo(mapa);
 
 GEOCERCAS.forEach(g => {
