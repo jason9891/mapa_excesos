@@ -114,7 +114,8 @@ buscar.onAdd = () => {
     '<label>Latitud</label><input id="inLat" placeholder="-16.2431" inputmode="decimal"><br>' +
     '<label>Longitud</label><input id="inLon" placeholder="-71.7390" inputmode="decimal"><br>' +
     '<label>Veloc.</label><input id="inVel" placeholder="(opcional) km/h" inputmode="decimal"><br>' +
-    '<button id="btnIr">Ir al punto</button>';
+    '<button id="btnIr">Ir al punto</button><br>' +
+    '<button id="btnTodos">Ver todos</button> <button id="btnBorrar">Borrar puntos</button>';
   L.DomEvent.disableClickPropagation(d);
   return d;
 };
@@ -143,9 +144,23 @@ leyenda.onAdd = () => {
 leyenda.addTo(mapa);
 
 // ---------- ubicar un punto ----------
-let marcador = null;
-function ubicar(la, lo, vel, fecha) {
-  if (marcador) mapa.removeLayer(marcador);
+// Los puntos se acumulan y se guardan solo en este navegador
+const CLAVE = "puntosExceso", capaPuntos = L.layerGroup().addTo(mapa);
+let memoria = [];   // respaldo si el navegador no permite guardar
+const mismo = (a, b) => a.la === b.la && a.lo === b.lo && a.fecha === b.fecha;
+function leer() {
+  try { memoria = (JSON.parse(localStorage.getItem(CLAVE)) || []).filter(p => p && coordOk(p.la, p.lo)); } catch (e) {}
+  return memoria;
+}
+function guardar(lista) {
+  memoria = lista;
+  try { localStorage.setItem(CLAVE, JSON.stringify(lista)); } catch (e) {}
+}
+
+// arma el globo de un punto y devuelve también sus tramos
+function detalle(p) {
+  const la = p.la, lo = p.lo, fecha = p.fecha;
+  const vel = Number.isFinite(p.vel) ? p.vel : NaN;
   const dentroDe = TRAMOS.filter(t => dentro(la, lo, t.p));
   let cercanos = [], aprox = false;
   if (!dentroDe.length) {
@@ -173,13 +188,40 @@ function ubicar(la, lo, vel, fecha) {
       }
     });
     if (aprox) fila("(El punto cae fuera del polígono; se asignó por cercanía)", "aviso");
-    lista.forEach(x => capas[x.t.n].setStyle({ weight: 5 }));
-    setTimeout(() => lista.forEach(x => capas[x.t.n].setStyle({ weight: 2 })), 4000);
   }
   fila("Coordenadas: " + la + ", " + lo);
-  marcador = L.marker([la, lo]).addTo(mapa).bindPopup(info, { maxWidth: 360 });
-  mapa.setView([la, lo], 17);
-  marcador.openPopup();
+  // Street View de Google por enlace directo: no usa API key
+  const sv = document.createElement("a");
+  sv.href = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + la + "," + lo;
+  sv.target = "streetview";   // reutiliza la misma pestaña de Street View
+  sv.textContent = "Ver en Street View";
+  info.appendChild(sv);
+  return { info, lista };
+}
+
+function dibujar(actual) {
+  capaPuntos.clearLayers();
+  leer().forEach(p => {
+    const r = detalle(p);
+    const m = L.marker([p.la, p.lo]).bindPopup(r.info, { maxWidth: 360 }).addTo(capaPuntos);
+    if (actual && mismo(p, actual)) {
+      mapa.setView([p.la, p.lo], 17);
+      m.openPopup();
+      r.lista.forEach(x => capas[x.t.n].setStyle({ weight: 5 }));
+      setTimeout(() => r.lista.forEach(x => capas[x.t.n].setStyle({ weight: 2 })), 4000);
+    }
+  });
+}
+
+function ubicar(la, lo, vel, fecha) {
+  const p = { la, lo, vel: Number.isFinite(vel) ? vel : null, fecha };
+  guardar(leer().filter(x => !mismo(x, p)).concat(p));
+  dibujar(p);
+}
+
+function verTodos() {
+  const l = leer();
+  if (l.length) mapa.fitBounds(l.map(p => [p.la, p.lo]), { padding: [40, 40], maxZoom: 17 });
 }
 
 function irManual() {
@@ -198,6 +240,14 @@ document.getElementById("btnIr").addEventListener("click", irManual);
 ["inLat", "inLon", "inVel"].forEach(id =>
   document.getElementById(id).addEventListener("keydown", e => { if (e.key === "Enter") irManual(); }));
 
+document.getElementById("btnTodos").addEventListener("click", verTodos);
+document.getElementById("btnBorrar").addEventListener("click", () => {
+  guardar([]); dibujar();
+  history.replaceState(null, "", location.pathname);   // para que no reaparezca al recargar
+});
+// si otra pestaña agrega o borra puntos, esta se actualiza
+window.addEventListener("storage", e => { if (e.key === CLAVE || e.key === null) dibujar(); });
+
 // ---------- punto que viene en el link: ?lat=..&lon=..&v=..&f=.. ----------
 const la0 = num(q.get("lat")), lo0 = num(q.get("lon")), v0 = num(q.get("v"));
 if (coordOk(la0, lo0)) {
@@ -205,6 +255,8 @@ if (coordOk(la0, lo0)) {
   document.getElementById("inLon").value = lo0;
   if (Number.isFinite(v0)) document.getElementById("inVel").value = v0;
   ubicar(la0, lo0, v0, q.get("f") || "");
+} else {
+  dibujar();
 }
 </script>
 </body>
