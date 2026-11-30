@@ -294,6 +294,46 @@ if (coordOk(la0, lo0)) {
 } else {
   dibujar();
 }
+
+// ---------- una sola pestaña: enviar el punto al mapa que ya esté abierto ----------
+if (window.BroadcastChannel) {
+  const canal = new BroadcastChannel("mapaExcesos");
+  const yo = Math.random().toString(36).slice(2);
+  let esperando = coordOk(la0, lo0);   // pestaña recién abierta con un punto
+  let duplicada = false;
+  canal.onmessage = e => {
+    const msg = e.data || {};
+    if (msg.tipo === "punto" && !esperando && !duplicada) {
+      const p = msg.p;
+      if (!p || !coordOk(p.la, p.lo)) return;
+      ubicar(p.la, p.lo, p.vel === null ? NaN : p.vel, p.fecha);
+      canal.postMessage({ tipo: "recibido", para: msg.de });
+      window.focus();   // el navegador puede ignorarlo
+    } else if (msg.tipo === "recibido" && msg.para === yo && esperando) {
+      esperando = false;
+      duplicada = true;
+      window.close();   // si el navegador no lo permite, queda el aviso
+      setTimeout(avisoDuplicada, 300);
+    }
+  };
+  if (esperando) {
+    canal.postMessage({ tipo: "punto", de: yo,
+      p: { la: la0, lo: lo0, vel: Number.isFinite(v0) ? v0 : null, fecha: q.get("f") || "" } });
+    setTimeout(() => { esperando = false; }, 1000);   // nadie respondió: esta es la principal
+  }
+  function avisoDuplicada() {
+    const aviso = document.createElement("div");
+    aviso.style.cssText = "position:fixed;inset:0;z-index:3000;background:#fff;color:#222;display:flex;" +
+      "flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:16px";
+    const texto = document.createElement("div");
+    texto.textContent = "Punto agregado en el mapa que ya tenías abierto. Puedes cerrar esta pestaña.";
+    const seguir = document.createElement("button");
+    seguir.textContent = "Ver el mapa aquí";
+    seguir.addEventListener("click", () => { duplicada = false; aviso.remove(); });
+    aviso.append(texto, seguir);
+    document.body.appendChild(aviso);
+  }
+}
 </script>
 </body>
 </html>
