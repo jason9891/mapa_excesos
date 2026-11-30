@@ -306,8 +306,8 @@ if (window.BroadcastChannel) {
     if (msg.tipo === "punto" && !esperando && !duplicada) {
       const p = msg.p;
       if (!p || !coordOk(p.la, p.lo)) return;
+      canal.postMessage({ tipo: "recibido", para: msg.de });   // responder antes de dibujar
       ubicar(p.la, p.lo, p.vel === null ? NaN : p.vel, p.fecha);
-      canal.postMessage({ tipo: "recibido", para: msg.de });
       window.focus();   // el navegador puede ignorarlo
     } else if (msg.tipo === "recibido" && msg.para === yo && esperando) {
       esperando = false;
@@ -319,7 +319,7 @@ if (window.BroadcastChannel) {
   if (esperando) {
     canal.postMessage({ tipo: "punto", de: yo,
       p: { la: la0, lo: lo0, vel: Number.isFinite(v0) ? v0 : null, fecha: q.get("f") || "" } });
-    setTimeout(() => { esperando = false; }, 1000);   // nadie respondió: esta es la principal
+    setTimeout(() => { esperando = false; }, 5000);   // nadie respondió: esta es la principal
   }
   function avisoDuplicada() {
     const aviso = document.createElement("div");
