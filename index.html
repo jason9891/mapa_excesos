@@ -25,6 +25,9 @@
   .ok { color: #2e7d32; font-weight: bold; }
   .aviso { color: #8a6d00; }
   .leaflet-div-icon { background: none; border: none; }
+  .muneco { width: 36px; height: 36px; font-size: 24px; line-height: 36px; text-align: center; background: #fff;
+            border-radius: 6px; box-shadow: 0 1px 5px rgba(0,0,0,.4); cursor: grab; touch-action: none; user-select: none; }
+  .muneco.volando { position: fixed; z-index: 2000; cursor: grabbing; }
 </style>
 </head>
 <body>
@@ -190,12 +193,6 @@ function detalle(p) {
     if (aprox) fila("(El punto cae fuera del polígono; se asignó por cercanía)", "aviso");
   }
   fila("Coordenadas: " + la + ", " + lo);
-  // Street View de Google por enlace directo: no usa API key
-  const sv = document.createElement("a");
-  sv.href = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + la + "," + lo;
-  sv.target = "streetview";   // reutiliza la misma pestaña de Street View
-  sv.textContent = "Ver en Street View";
-  info.appendChild(sv);
   return { info, lista };
 }
 
@@ -247,6 +244,45 @@ document.getElementById("btnBorrar").addEventListener("click", () => {
 });
 // si otra pestaña agrega o borra puntos, esta se actualiza
 window.addEventListener("storage", e => { if (e.key === CLAVE || e.key === null) dibujar(); });
+
+// ---------- muñequito: arrástralo a una vía para abrir Street View ----------
+const peg = L.control({ position: "topright" });
+peg.onAdd = () => {
+  const caja = L.DomUtil.create("div", "");
+  const m = L.DomUtil.create("div", "muneco", caja);
+  m.textContent = "\u{1F6B6}";
+  m.title = "Arrástrame al mapa para ver Street View";
+  let inicio = null;
+  const soltar = () => { inicio = null; m.classList.remove("volando"); m.style.left = m.style.top = ""; };
+  const mover = e => { m.style.left = (e.clientX - 18) + "px"; m.style.top = (e.clientY - 32) + "px"; };
+  m.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    inicio = [e.clientX, e.clientY];
+    m.setPointerCapture(e.pointerId);
+  });
+  m.addEventListener("pointermove", e => {
+    if (!inicio) return;
+    m.classList.add("volando");
+    mover(e);
+  });
+  m.addEventListener("pointercancel", soltar);
+  m.addEventListener("pointerup", e => {
+    if (!inicio) return;
+    const movido = Math.hypot(e.clientX - inicio[0], e.clientY - inicio[1]) > 15;
+    soltar();
+    if (!movido) { alert("Arrastra el muñequito hasta la vía que quieres ver."); return; }
+    const p = mapa.mouseEventToLatLng(e);
+    const url = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + p.lat.toFixed(6) + "," + p.lng.toFixed(6);
+    if (!window.open(url, "streetview")) {   // ventana emergente bloqueada
+      const a = document.createElement("a");
+      a.href = url; a.target = "streetview"; a.textContent = "Abrir Street View aquí";
+      L.popup().setLatLng(p).setContent(a).openOn(mapa);
+    }
+  });
+  L.DomEvent.disableClickPropagation(caja);
+  return caja;
+};
+peg.addTo(mapa);
 
 // ---------- punto que viene en el link: ?lat=..&lon=..&v=..&f=.. ----------
 const la0 = num(q.get("lat")), lo0 = num(q.get("lon")), v0 = num(q.get("v"));
