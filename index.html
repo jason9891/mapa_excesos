@@ -150,7 +150,7 @@ leyenda.addTo(mapa);
 // Los puntos se acumulan y se guardan solo en este navegador
 const CLAVE = "puntosExceso", capaPuntos = L.layerGroup().addTo(mapa);
 let memoria = [];   // respaldo si el navegador no permite guardar
-const mismo = (a, b) => a.la === b.la && a.lo === b.lo && a.fecha === b.fecha;
+const mismo = (a, b) => a.la === b.la && a.lo === b.lo && a.fecha === b.fecha && (a.cod || "") === (b.cod || "");
 function leer() {
   try { memoria = (JSON.parse(localStorage.getItem(CLAVE)) || []).filter(p => p && coordOk(p.la, p.lo)); } catch (e) {}
   return memoria;
@@ -162,7 +162,7 @@ function guardar(lista) {
 
 // arma el globo de un punto y devuelve también sus tramos
 function detalle(p) {
-  const la = p.la, lo = p.lo, fecha = p.fecha;
+  const la = p.la, lo = p.lo, fecha = p.fecha, cod = p.cod || "";
   const vel = Number.isFinite(p.vel) ? p.vel : NaN;
   const dentroDe = TRAMOS.filter(t => dentro(la, lo, t.p));
   let cercanos = [], aprox = false;
@@ -176,6 +176,7 @@ function detalle(p) {
   const info = document.createElement("div");
   const fila = (txt, cls) => { const f = document.createElement("div"); f.textContent = txt; if (cls) f.className = cls; info.appendChild(f); return f; };
   fila("Fin del exceso de velocidad").style.fontWeight = "bold";
+  if (cod) fila("Unidad: " + cod).style.fontWeight = "bold";
   if (fecha) fila("Fecha y hora: " + fecha);
   if (Number.isFinite(vel)) fila("Velocidad registrada: " + vel + " km/h");
   if (!lista.length) {
@@ -210,8 +211,8 @@ function dibujar(actual) {
   });
 }
 
-function ubicar(la, lo, vel, fecha) {
-  const p = { la, lo, vel: Number.isFinite(vel) ? vel : null, fecha };
+function ubicar(la, lo, vel, fecha, cod) {
+  const p = { la, lo, vel: Number.isFinite(vel) ? vel : null, fecha, cod: cod || "" };
   guardar(leer().filter(x => !mismo(x, p)).concat(p));
   dibujar(p);
 }
@@ -229,7 +230,7 @@ function irManual() {
   const u = new URL(location.href);
   u.searchParams.set("lat", la); u.searchParams.set("lon", lo);
   Number.isFinite(vel) ? u.searchParams.set("v", vel) : u.searchParams.delete("v");
-  u.searchParams.delete("f");
+  u.searchParams.delete("f"); u.searchParams.delete("cod"); u.searchParams.delete("t");
   history.replaceState(null, "", u);
   ubicar(la, lo, vel, "");
 }
@@ -286,11 +287,12 @@ peg.addTo(mapa);
 
 // ---------- punto que viene en el link: ?lat=..&lon=..&v=..&f=.. ----------
 const la0 = num(q.get("lat")), lo0 = num(q.get("lon")), v0 = num(q.get("v"));
+const cod0 = (q.get("cod") || "").trim().slice(0, 40);   // código de la unidad, ej. 20-R-919
 if (coordOk(la0, lo0)) {
   document.getElementById("inLat").value = la0;
   document.getElementById("inLon").value = lo0;
   if (Number.isFinite(v0)) document.getElementById("inVel").value = v0;
-  ubicar(la0, lo0, v0, q.get("f") || "");
+  ubicar(la0, lo0, v0, q.get("f") || "", cod0);
 } else {
   dibujar();
 }
@@ -307,7 +309,7 @@ if (window.BroadcastChannel) {
       const p = msg.p;
       if (!p || !coordOk(p.la, p.lo)) return;
       canal.postMessage({ tipo: "recibido", para: msg.de });   // responder antes de dibujar
-      ubicar(p.la, p.lo, p.vel === null ? NaN : p.vel, p.fecha);
+      ubicar(p.la, p.lo, p.vel === null ? NaN : p.vel, p.fecha, p.cod);
       window.focus();   // el navegador puede ignorarlo
     } else if (msg.tipo === "recibido" && msg.para === yo && esperando) {
       esperando = false;
@@ -318,7 +320,7 @@ if (window.BroadcastChannel) {
   };
   if (esperando) {
     canal.postMessage({ tipo: "punto", de: yo,
-      p: { la: la0, lo: lo0, vel: Number.isFinite(v0) ? v0 : null, fecha: q.get("f") || "" } });
+      p: { la: la0, lo: lo0, vel: Number.isFinite(v0) ? v0 : null, fecha: q.get("f") || "", cod: cod0 } });
     setTimeout(() => { esperando = false; }, 5000);   // nadie respondió: esta es la principal
   }
   function avisoDuplicada() {
