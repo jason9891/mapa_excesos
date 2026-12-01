@@ -52,7 +52,7 @@ const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19, attribution: "&copy; colaboradores de OpenStreetMap" }).addTo(mapa);
 const sat = L.tileLayer(
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-  { maxZoom: 19, attribution: "Mapa &copy; Esri y colaboradores" });
+  { maxZoom: 19, maxNativeZoom: 15, attribution: "Mapa &copy; Esri y colaboradores" });
 L.control.layers({ "OpenStreetMap": osm, "Satélite": sat }).addTo(mapa);
 
 // ---------- geometría ----------
